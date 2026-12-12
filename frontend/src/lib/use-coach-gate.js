@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { coachAvailable } from './coach.js'
-import { DEMO } from './demo.js'
+import { DEMO, PERSONAL } from './demo.js'
 import { MOBILE } from './mobile.js'
 import { isOn } from './modules.js'
 
@@ -18,7 +18,7 @@ export function useCoachGate() {
   const ready = useStore(s => s.ready)
   // Settings → Modules: the AI Coach switched off is no Coach anywhere, as if it were not set up.
   const coachOn = useStore(s => isOn(s.S, 'coach'))
-  const ok = coachOn && coachAvailable(config, user, { demo: DEMO, mobile: MOBILE, coachMode })
+  const ok = coachOn && coachAvailable(config, user, { demo: DEMO && !PERSONAL, mobile: MOBILE, coachMode })
   const fresh = !user || !!(config && 'coach' in config)
   const [asked, setAsked] = useState(false)
   useEffect(() => {

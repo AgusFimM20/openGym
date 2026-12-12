@@ -103,7 +103,8 @@ import { refillAfter, restartOnRedo } from './lib/rotation.js'
 import { isWarmupRow, hasCompletedWork, isSideSet } from './lib/workout-model.js'
 import { ownExerciseRest } from './lib/supersetFlow.js'
 import { entryTimes } from './lib/exercise-time.js'
-import { saveSessionAsRoutine, routineFromSession, routineAdditions, addToRoutine } from './lib/session-routines.js'
+import { saveSessionAsRoutine, routineFromSession } from './lib/session-routines.js'
+import { routineEdits, applyRoutineEdit } from './lib/routine-edits.js'
 import { shareRoutineSheet } from './components/RoutineShare.jsx'
 import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
@@ -4755,29 +4756,44 @@ function CardioDone({ st, w }) {
   </div>
 }
 
-// Exercises added during a routine's session, offered to that routine for next time (#592). One
-// tap adds them with today's setup; leaving the summary without it changes nothing.
-function KeepInRoutine({ additions }) {
-  const [added, setAdded] = useState({})
-  if (!additions?.length) return null
-  const keep = a => {
-    let n = 0
-    update(s => { n = addToRoutine(s.routines.find(r => r.id === a.routineId), a.ex) })
-    setAdded(x => ({ ...x, [a.routineId]: true }))
-    if (n) ui().toast(t('Routine updated'))
+// What the session changed in its routines (lib/routine-edits.js): a swap for a busy machine, a new
+// order, an exercise left out or added. Save changes writes today's line-up into the routine;
+// Discard, or leaving the summary, keeps the routine as it began.
+function RoutineChanges({ edits }) {
+  const [done, setDone] = useState({})
+  if (!edits?.length) return null
+  const name = id => EXIDX[id] ? exerciseNameText(EXIDX[id]) : id
+  const save = e => {
+    update(s => { applyRoutineEdit(s.routines, e) })
+    setDone(x => ({ ...x, [e.routineId]: 'saved' }))
+    ui().toast(t('Routine updated'))
   }
-  return <div style={{ textAlign: 'start', marginBottom: 14 }} data-keep-in-routine>
-    <h4 className="sec">{t('New in this workout')}</h4>
-    {additions.map(a => <div key={a.routineId} style={{ marginBottom: 8 }}>
-      <div className="small dim" style={{ marginBottom: 6 }}>{a.ex.map(cfg => EXIDX[cfg.id] ? exerciseNameText(EXIDX[cfg.id]) : cfg.id).join(', ')}</div>
-      {added[a.routineId]
-        ? <div className="small accent row" style={{ gap: 6 }}><Icon name="checkCircle" /><span>{t('Added to “{0}”', a.name)}</span></div>
-        : <Button icon="plusCircle" onClick={() => keep(a)}>{tn('Add it to “{1}”', 'Add them to “{1}”', a.ex.length, a.name)}</Button>}
+  const drop = e => setDone(x => ({ ...x, [e.routineId]: 'discarded' }))
+  return <div style={{ textAlign: 'start', marginBottom: 14 }} data-routine-changes>
+    {edits.map(e => <div key={e.routineId} style={{ marginBottom: 12 }}>
+      <h4 className="sec">{t('Changes to “{0}”', e.name)}</h4>
+      <div className="list">
+        {e.swaps.map((x, i) => <div key={'s' + i} className="item small">{t('{0} instead of {1}', name(x.to), name(x.from))}</div>)}
+        {e.added.map((id, i) => <div key={'a' + i} className="item small">{t('New: {0}', name(id))}</div>)}
+        {e.removed.map((id, i) => <div key={'r' + i} className="item small">{t('Left out: {0}', name(id))}</div>)}
+        {e.moved && <div className="item small">{t('Different order')}</div>}
+      </div>
+      {done[e.routineId] === 'saved'
+        ? <div className="small accent row" style={{ gap: 6, marginTop: 8 }}><Icon name="checkCircle" /><span>{t('Saved. Next time starts like today.')}</span></div>
+        : done[e.routineId] === 'discarded'
+          ? <div className="small dim row" style={{ gap: 6, marginTop: 8 }}><Icon name="xmark" /><span>{t('Discarded. The routine stays as it was.')}</span></div>
+          : <>
+            <div className="small dim" style={{ margin: '8px 0' }}>{t('Save changes keeps the routine the way you did it today. Discard leaves it as it was.')}</div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <Button variant="primary" icon="checkCircle" data-save-changes onClick={() => save(e)}>{t('Save changes')}</Button>
+              <Button variant="tinted" data-discard-changes onClick={() => drop(e)}>{t('Discard')}</Button>
+            </div>
+          </>}
     </div>)}
   </div>
 }
 
-function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
+function FinishSummary({ w, prs, e1prs = [], edits = [], close }) {
   const st = useStore(s => s.S)
   const trained = loadOfWorkouts([w])
   return <div style={{ textAlign: 'center', padding: '8px 0' }}>
@@ -4811,7 +4827,7 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
     <div style={{ height: 14 }} />
     <LastAndNext st={st} w={w} />
     <CardioDone st={st} w={w} />
-    <KeepInRoutine additions={additions} />
+    <RoutineChanges edits={edits} />
     {/* The moment for a progress photo or the clip of a set: the workout is already saved, so
         what is added here goes straight onto its record. */}
     <div style={{ textAlign: 'start' }}><WorkoutMediaSection w={w} hint /></div>
@@ -4885,7 +4901,7 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   // The calories a Wear OS watch measured (lib/watch-sync.js): Health Connect gets them, not the estimate.
   if (Number(kcal) > 0) w.kcal = Math.round(Number(kcal))
   // Read before the session is gone: the summary offers these to their routines (#592).
-  const additions = past ? [] : routineAdditions(A, st.routines)
+  const edits = past ? [] : routineEdits(A, st.routines)
   let shown = w
   update(s => {
     if (past) {
@@ -4925,7 +4941,7 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   // The workout is saved: a sheet still open about it (the watch's Finish lands while "That's the
   // whole workout!" shows) would ask to finish it again once the summary closes.
   useUI.getState().closeAll()
-  ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} additions={additions} close={close} />, { kind: 'center', locked: true, wide: true })
+  ui().openSheet(close => <FinishSummary w={shown} prs={prs} e1prs={e1prs} edits={edits} close={close} />, { kind: 'center', locked: true, wide: true })
 }
 
 /**

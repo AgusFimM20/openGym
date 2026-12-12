@@ -47,28 +47,51 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('finish summary: keep an added exercise in the routine', () => {
-  it('offers it, and one tap adds it with the setup of the session', async () => {
+const press = el => act(() => el.click())
+const swap = { id: '0294', rid: 'r1', target: { sets: 2, reps: 10, weight: 20 }, sets: [{ w: 20, r: 10, done: true }, { w: 20, r: 10, done: true }] }
+
+describe('finish summary: save or discard the changes made to the routine', () => {
+  it('offers an added exercise, and Save changes keeps it with the setup of the session', async () => {
     install([clone(bench), clone(raise)])
     act(() => finishWorkoutNow())
     renderTopSheet()
     await settle()
-    expect(host.querySelector('[data-keep-in-routine]')).toBeTruthy()
+    expect(host.querySelector('[data-routine-changes]')).toBeTruthy()
     // Nothing changed yet: the offer is only an offer.
     expect(S().routines[0].ex.map(x => x.id)).toEqual(['0025'])
-    act(() => button('Add it to “Push A”').click())
+    press(host.querySelector('[data-save-changes]'))
     expect(S().routines[0].ex.map(x => x.id)).toEqual(['0025', '0334'])
     expect(S().routines[0].ex[1]).toMatchObject({ sets: 2, reps: 12, weight: 8 })
-    expect(host.textContent).toContain('Added to “Push A”')
+    expect(host.textContent).toContain('Saved. Next time starts like today.')
     // The saved workout carries no trace of the marker.
     expect(JSON.stringify(S().workouts.at(-1))).not.toContain('addedInSession')
   })
 
-  it('says nothing when the session added nothing', async () => {
+  it('a swap for a busy machine: Save changes puts it in the slot', async () => {
+    install([clone(swap)])
+    act(() => finishWorkoutNow())
+    renderTopSheet()
+    await settle()
+    expect(host.textContent).toContain('instead of')
+    press(host.querySelector('[data-save-changes]'))
+    expect(S().routines[0].ex.map(x => x.id)).toEqual(['0294'])
+  })
+
+  it('Discard leaves the routine as it began', async () => {
+    install([clone(swap)])
+    act(() => finishWorkoutNow())
+    renderTopSheet()
+    await settle()
+    press(host.querySelector('[data-discard-changes]'))
+    expect(S().routines[0].ex.map(x => x.id)).toEqual(['0025'])
+    expect(host.textContent).toContain('Discarded. The routine stays as it was.')
+  })
+
+  it('says nothing when the session followed the routine', async () => {
     install([clone(bench)])
     act(() => finishWorkoutNow())
     renderTopSheet()
     await settle()
-    expect(host.querySelector('[data-keep-in-routine]')).toBeNull()
+    expect(host.querySelector('[data-routine-changes]')).toBeNull()
   })
 })

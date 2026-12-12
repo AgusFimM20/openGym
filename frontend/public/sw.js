@@ -26,13 +26,15 @@ const DEVICE_URL = '/opengym-device-id'
    names it too, so a new name has to change there as well (sw-media.test.js pins the two
    together). */
 const MEDIA = 'opengym-media-v1'
-const MEDIA_MAX_BYTES = 150 * 1024 * 1024
-const MEDIA_MAX_ITEMS = 3000
+// Raised so the whole catalogue fits (Settings → Exercise animations offline): about 220 MB
+// and 13,000 files at 180 px.
+const MEDIA_MAX_BYTES = 600 * 1024 * 1024
+const MEDIA_MAX_ITEMS = 20000
 // What an entry without a Content-Length is counted as: a little above the catalogue's average.
 const MEDIA_GUESS_BYTES = 64 * 1024
 // Trimming lists the whole cache, so it runs after every MEDIA_TRIM_EVERY new entries rather
 // than after each one, and once when a new worker activates.
-const MEDIA_TRIM_EVERY = 20
+const MEDIA_TRIM_EVERY = 500
 const isMediaPath = p => p.includes('/exercise-media/') || p.includes('/img/') || p.includes('/gif/')
 
 // The code the app loads only when it needs it (the photo and video ingest, the QR reader...),
