@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   state: null,
   disclosure: { provider: 'openai', providerLabel: 'OpenAI API', host: 'api.openai.com', categories: [], version: 1 },
 }))
-vi.mock('./demo.js', () => ({ DEMO: false, DEMO_SEEDED: 'gym_demo_seeded_v1', REPO: '' }))
+vi.mock('./demo.js', () => ({ DEMO: false, PERSONAL: false, DEMO_SEEDED: 'gym_demo_seeded_v1', REPO: '' }))
 vi.mock('./mobile.js', () => ({ MOBILE: true, readJsonFile: async () => null, writeJsonFile: async () => {} }))
 vi.mock('./api.js', () => ({ api: vi.fn(async () => mocks.disclosure) }))
 vi.mock('../store/useStore.js', () => ({ useStore: { getState: () => mocks.state } }))
