@@ -11,7 +11,7 @@
 // here" while standing in it, on this device only (localStorage, never in the synced state or a
 // backup, like the native places). Location is read only when the browser already allows it, or
 // when you tap a button that asks.
-import { gymsOf } from './gym-inventory.js'
+import { gymsOf } from './gym-inventory.ts'
 import { distanceM, validLatLng } from './gym-reminder.js'
 
 const list = v => (Array.isArray(v) ? v : [])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { familyName, routineForActiveGym } from './gym-variants.js'
-import { effectiveRoutineIds } from './history.js'
+import { effectiveRoutineIds } from './history.ts'
 
 const base = active => ({
   activeEquipId: active,

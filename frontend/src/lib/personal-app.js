@@ -1,7 +1,7 @@
 // The personal iPhone build (lib/demo.js PERSONAL): a home-screen web app with no server.
 // Two things the server or the app stores would otherwise do: fetch a new version when asked,
 // and keep every exercise animation on the phone for a gym without signal.
-import { EXIDX, imgSrc, gifSrc, isCustomEx, figureOf } from './exercises.js'
+import { EXIDX, imgSrc, gifSrc, isCustomEx, figureOf } from './exercises.ts'
 import { MEDIA_CACHE, prefetchMedia } from './media-prefetch.js'
 
 /** Every same-origin still and animation of the catalogue, for the figure in use. */

@@ -1,5 +1,5 @@
-import { entryRoutineId } from './history.js'
-import { hasCompletedWork } from './workout-model.js'
+import { entryRoutineId } from './history.ts'
+import { hasCompletedWork } from './workout-model.ts'
 import { copiedEntry } from './session-routines.js'
 
 // "Save changes" / "Discard" on the finish summary. A machine was taken, so a routine's exercise

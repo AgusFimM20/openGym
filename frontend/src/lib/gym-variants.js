@@ -1,7 +1,7 @@
 // The same session in each gym (fork feature, with lib/gym-routines.js). "Push" at home and
 // "Push SV" at the SV gym are one plan slot done on different machines: a routine's name without
 // the names of your gyms is its family, and today's planned routine becomes the member of its
-// family that fits the active gym. Pure and import-free: lib/history.js (and through it the MCP
+// family that fits the active gym. Pure and import-free: lib/history/day-plan.ts (and through it the MCP
 // server) reads it.
 
 const list = v => (Array.isArray(v) ? v : [])
