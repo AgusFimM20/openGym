@@ -21,6 +21,8 @@ import { onGymReminderOpen, readGymConfig, readGymLeft, onGymLeft } from './lib/
 import { startForgotten, keepGoing } from './lib/forgotten-phone.js'
 import { openForgottenPrompt } from './components/ForgottenPrompt.jsx'
 import { autoGymHere } from './lib/gym-auto.js'
+import { checkinOf, openCheckin } from './lib/gym-routines.js'
+import { gymsOf, gymLabel } from './lib/gym-inventory.js'
 import { workoutVolume, pickedExerciseConfig } from './lib/history.js'
 import { setSystemAccent, setSystemBarsLight } from './lib/system-bars.js'
 import { applyProfileSteps, profileStep } from './lib/weight-step.js'
@@ -650,7 +652,15 @@ export default function App() {
   // when the app opens or comes back there. Only with location allowed already, never asked.
   useEffect(() => {
     if (MOBILE) return
-    const check = () => { if (document.visibilityState === 'visible') autoGymHere() }
+    // Arriving at a gym with a check-in shortcut offers it right away (lib/gym-routines.js).
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return
+      const before = useStore.getState().S.activeEquipId
+      const id = await autoGymHere()
+      if (!id || id === before) return
+      const g = gymsOf(useStore.getState().S).find(p => p.id === id)
+      if (checkinOf(g)) useUI.getState().toast(t('At {0}. Check in?', gymLabel(g)), { action: t('Check in'), onAction: () => openCheckin(g) })
+    }
     const first = setTimeout(check, 1500)
     document.addEventListener('visibilitychange', check)
     return () => { clearTimeout(first); document.removeEventListener('visibilitychange', check) }

@@ -6,7 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { MOBILE } from '../lib/mobile.js'
 import { gymsOf, gymLabel, activeGym } from '../lib/gym-inventory.js'
-import { routineGyms, setRoutineGym, readPlaces, writePlace, browserPosition, gymFilterApplies } from '../lib/gym-routines.js'
+import { routineGyms, setRoutineGym, readPlaces, writePlace, browserPosition, gymFilterApplies, checkinOf, setGymCheckin, openCheckin } from '../lib/gym-routines.js'
 import { webGymHere } from '../lib/gym-auto.js'
 import { Button, Row, Switch, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
@@ -89,7 +89,45 @@ export function GymRoutineRows() {
     {!MOBILE && <Row icon="pin" iconTint="var(--red)" title={t('Location of {0}', gymLabel(gym))} accessory="chevron"
       subtitle={busy ? t('Reading your location…') : spot ? t('Saved on this phone. Opening the app here makes it the active gym.') : t('Tap to use where you are or to search the address.')}
       onClick={choose} />}
+    <Row icon="qr" iconTint="var(--indigo)" title={t('Check-in at {0}', gymLabel(gym))} accessory="chevron"
+      subtitle={checkinOf(gym) ? t('Runs the shortcut “{0}”', checkinOf(gym)) : t('Open your gym’s app with one tap.')}
+      onClick={() => checkinSheet(gym)} />
   </>
+}
+
+export const checkinSheet = gym => useUI.getState().openSheet(close => <CheckinSheet gymId={gym.id} close={close} />)
+
+// The gym's check-in app, opened through a shortcut of the iPhone's Shortcuts app (lib/gym-routines.js).
+function CheckinSheet({ gymId, close }) {
+  const S = useStore(s => s.S)
+  const gym = gymsOf(S).find(g => g.id === gymId)
+  const [name, setName] = useState(() => checkinOf(gym) || t('Check-in {0}', gymLabel(gym)))
+  if (!gym) return null
+  const save = () => { update(s => { setGymCheckin(s, gymId, name) }); toast(t('Check-in saved')); close() }
+  const clear = () => { update(s => { setGymCheckin(s, gymId, '') }); close() }
+  return <>
+    <h3>{t('Check-in at {0}', gymLabel(gym))}</h3>
+    <ol className="small" style={{ margin: '0 0 12px', paddingInlineStart: 20, lineHeight: 1.5 }}>
+      <li>{t('Open the Shortcuts app, tap + and add the action “Open App”.')}</li>
+      <li>{t('Pick your gym’s app (for example Fiter) and name the shortcut.')}</li>
+      <li>{t('Write that same name here and try it.')}</li>
+    </ol>
+    <input className="input" value={name} maxLength={80} onChange={e => setName(e.target.value)}
+      aria-label={t('Shortcut name')} placeholder={t('Shortcut name')} style={{ marginBottom: 10 }} />
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+      <Button variant="tinted" icon="qr" disabled={!name.trim()} onClick={() => openCheckin({ checkin: name })}>{t('Try it')}</Button>
+      {checkinOf(gym) && <Button variant="danger" icon="trash" onClick={clear}>{t('Remove')}</Button>}
+    </div>
+    <Button variant="primary" disabled={!name.trim()} data-checkin-save onClick={save}>{t('Save')}</Button>
+  </>
+}
+
+/** One tap to the active gym's check-in app, wherever it is placed. Nothing without a shortcut. */
+export function CheckinButton({ style }) {
+  const S = useStore(s => s.S)
+  const gym = activeGym(S)
+  if (!checkinOf(gym)) return null
+  return <Button size="sm" variant="tinted" icon="qr" style={style} data-checkin onClick={() => openCheckin(gym)}>{t('Check in at {0}', gymLabel(gym))}</Button>
 }
 
 /** Plan → Routines: the active gym's routines or all of them. */

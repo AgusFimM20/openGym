@@ -125,3 +125,33 @@ export async function locationPermission(nav = globalThis.navigator) {
     return r?.state || 'unknown'
   } catch { return 'unknown' }
 }
+
+/* ---------------- check-in in the gym's own app ---------------- */
+// A web page cannot open another app by itself unless that app publishes a link for it, and most
+// gym apps do not. The iPhone's Shortcuts app can: a shortcut with "Open app" opens any app, and a
+// page may run a shortcut by name. So a gym keeps the name of that shortcut (`checkin` on the
+// equipment profile, synced like its other fields) and the button runs it.
+
+/** The shortcut that opens the gym's check-in app, or ''. */
+export const checkinOf = g => String(g?.checkin || '').trim()
+
+/** Set or clear (empty name) a gym's check-in shortcut (a store draft). */
+export function setGymCheckin(S, gymId, name) {
+  const g = list(S?.equipProfiles).find(p => p?.id === gymId)
+  if (!g) return false
+  const v = String(name || '').trim().slice(0, 80)
+  if (v) g.checkin = v
+  else delete g.checkin
+  return true
+}
+
+/** The link that runs a shortcut by its name in the iPhone's Shortcuts app. */
+export const shortcutUrl = name => 'shortcuts://run-shortcut?name=' + encodeURIComponent(String(name || '').trim())
+
+/** Run a gym's check-in shortcut. False when it has none. */
+export function openCheckin(g, go = url => { globalThis.location.href = url }) {
+  const name = checkinOf(g)
+  if (!name) return false
+  go(shortcutUrl(name))
+  return true
+}

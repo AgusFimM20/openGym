@@ -296,7 +296,7 @@ describe('the search lands on a row', () => {
     'account: gym.example', // the server's address, as the person typed it
     'account: Passkeys not supported in this browser.', 'reminders: Not supported in this browser.', // a note, not a row to change
     'equipment: Home', // the name of this test's equipment profile
-    'equipment: Routines at Home', 'equipment: Location of Home', // carry the gym's name; "Active gym" answers routines and location
+    'equipment: Routines at Home', 'equipment: Location of Home', 'equipment: Check-in at Home', // carry the gym's name; "Active gym" answers routines and location
     'about: Rate openGym on the App Store', 'about: Buy me a coffee', 'about: Ko-fi', 'about: GitHub Sponsors', // links out of the app
     'gym: Checking…', // the page loading
     'gym-find: Current location', // a search result, not a setting
@@ -705,7 +705,7 @@ describe('the equipment page with two gyms', () => {
       ],
     }
     mount('equipment')
-    expect(titles().filter(x => !/^(Routines|Location) at |^Location of /.test(x)).slice(0, 2)).toEqual(['Active gym', 'Plates'])
+    expect(titles().filter(x => !/^(Routines|Location|Check-in) at |^Location of /.test(x)).slice(0, 2)).toEqual(['Active gym', 'Plates'])
     expect(rowTitled('Active gym').querySelector('.lrow-v').textContent).toBe('Home')
     expect([...host.querySelectorAll('.sect-h, h2, .sect-t')].map(e => e.textContent)).toContain('Equipment at Home')
     act(() => rowTitled('Active gym').click())

@@ -111,3 +111,22 @@ describe('webGymHere', () => {
     expect(await webGymHere({ store: s, ask: true, places: {}, locate: async () => ({ lat: 1, lng: 1 }) })).toBe(false)
   })
 })
+
+describe('check-in shortcut', async () => {
+  const { checkinOf, setGymCheckin, shortcutUrl, openCheckin } = await import('./gym-routines.js')
+  it('keeps a trimmed name on the gym and clears it when empty', () => {
+    const S = state()
+    setGymCheckin(S, 'sv', '  Check-in SV ')
+    expect(checkinOf(S.equipProfiles[0])).toBe('Check-in SV')
+    setGymCheckin(S, 'sv', '')
+    expect('checkin' in S.equipProfiles[0]).toBe(false)
+    expect(setGymCheckin(S, 'nope', 'x')).toBe(false)
+  })
+  it('runs the shortcut by name through the Shortcuts app', () => {
+    expect(shortcutUrl('Check-in SV')).toBe('shortcuts://run-shortcut?name=Check-in%20SV')
+    const went = []
+    expect(openCheckin({ checkin: 'Abrir Fiter' }, u => went.push(u))).toBe(true)
+    expect(went).toEqual(['shortcuts://run-shortcut?name=Abrir%20Fiter'])
+    expect(openCheckin({}, u => went.push(u))).toBe(false)
+  })
+})
