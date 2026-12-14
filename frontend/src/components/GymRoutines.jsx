@@ -1,6 +1,6 @@
 // Routines per gym and the gym's spot for the web app (lib/gym-routines.js): the rows under
 // Settings → Equipment → Your gym, the sheet that links routines, and the Plan's filter bar.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
@@ -10,6 +10,8 @@ import { routineGyms, setRoutineGym, readPlaces, writePlace, browserPosition, gy
 import { webGymHere } from '../lib/gym-auto.js'
 import { Button, Row, Switch, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
+import { menuSheet } from '../sheets.jsx'
+import { findPlaces, placeOfPick } from '../lib/gym-places.js'
 
 const update = (...a) => useStore.getState().update(...a)
 const toast = m => useUI.getState().toast(m)
@@ -61,7 +63,7 @@ export function GymRoutineRows() {
   if (!gym) return null
   const n = (S.routines || []).filter(r => routineGyms(S, r).includes(gym.id)).length
   const spot = places[gym.id]
-  const save = async () => {
+  const here = async () => {
     if (busy) return
     setBusy(true)
     const pos = await browserPosition()
@@ -70,15 +72,23 @@ export function GymRoutineRows() {
     setPlaces(writePlace(gym.id, pos))
     toast(t('Location of {0} saved', gymLabel(gym)))
   }
+  const search = () => useUI.getState().openSheet(close => <PlaceSearchSheet gym={gym} close={close}
+    onPick={pos => { setPlaces(writePlace(gym.id, pos)); toast(t('Location of {0} saved', gymLabel(gym))) }} />)
   const forget = () => { setPlaces(writePlace(gym.id, null)); toast(t('Location removed')) }
+  const choose = () => menuSheet({
+    title: t('Location of {0}', gymLabel(gym)),
+    items: [
+      { icon: 'location', label: t('Use where I am now'), onClick: here },
+      { icon: 'magnifier', label: t('Search an address or a gym'), onClick: search },
+      ...(spot ? [{ icon: 'trash', label: t('Remove location'), danger: true, onClick: forget }] : []),
+    ],
+  })
   return <>
     <Row icon="clipboard" iconTint="var(--acc)" title={t('Routines at {0}', gymLabel(gym))} accessory="chevron"
       subtitle={n ? t('Linked: {0}', n) : t('None linked, so every routine shows here.')} onClick={() => gymRoutinesSheet(gym)} />
-    {!MOBILE && <Row icon="pin" iconTint="var(--red)" title={t('Location of {0}', gymLabel(gym))} accessory={spot ? 'none' : 'chevron'}
-      subtitle={busy ? t('Reading your location…') : spot ? t('Saved on this phone. Opening the app here makes it the active gym.') : t('Stand in the gym and tap to save it.')}
-      onClick={spot ? undefined : save}>
-      {spot && <button className="iconbtn" aria-label={t('Remove location')} onClick={forget}><Icon name="trash" /></button>}
-    </Row>}
+    {!MOBILE && <Row icon="pin" iconTint="var(--red)" title={t('Location of {0}', gymLabel(gym))} accessory="chevron"
+      subtitle={busy ? t('Reading your location…') : spot ? t('Saved on this phone. Opening the app here makes it the active gym.') : t('Tap to use where you are or to search the address.')}
+      onClick={choose} />}
   </>
 }
 
@@ -103,4 +113,44 @@ export function GymFilterBar({ all, setAll }) {
       options={[{ value: 'gym', label: gymLabel(gym) }, { value: 'all', label: t('All routines') }]} />
     {others && hasSpots && <button className="iconbtn" aria-label={t('Find my gym')} title={t('Find my gym')} disabled={busy} onClick={detect}><Icon name="pin" /></button>}
   </div>
+}
+
+// Search a place for the gym's spot, from anywhere: OpenStreetMap's search (lib/gym-places.js).
+function PlaceSearchSheet({ gym, close, onPick }) {
+  const [q, setQ] = useState('')
+  const [rows, setRows] = useState([])
+  const [state, setState] = useState('idle')
+  const seq = useRef(0)
+  useEffect(() => {
+    const n = ++seq.current
+    if (q.trim().length < 3) { setRows([]); setState('idle'); return }
+    setState('busy')
+    const tm = setTimeout(async () => {
+      try {
+        const r = await findPlaces(q)
+        if (n !== seq.current || r === null) return
+        setRows(r.slice(0, 8)); setState(r.length ? 'idle' : 'none')
+      } catch { if (n === seq.current) setState('error') }
+    }, 450)
+    return () => clearTimeout(tm)
+  }, [q])
+  const pick = async row => {
+    const p = await placeOfPick(row).catch(() => null)
+    if (!p) { toast(t('Couldn’t find that place. Try another.')); return }
+    onPick({ lat: p.lat, lng: p.lng })
+    close()
+  }
+  return <>
+    <h3>{t('Location of {0}', gymLabel(gym))}</h3>
+    <input className="input" type="search" autoFocus value={q} onChange={e => setQ(e.target.value)}
+      placeholder={t('Gym name or address, with the city')} aria-label={t('Gym name or address, with the city')} style={{ marginBottom: 10 }} />
+    <div className="list" style={{ marginBottom: 8 }} data-place-results>
+      {rows.map(r => <Row key={r.id || r.lat + ',' + r.lng} icon="pin" iconTint="var(--red)" title={r.name} subtitle={r.address} accessory="chevron" onClick={() => pick(r)} />)}
+      {state === 'busy' && <div className="item small dim">{t('Searching…')}</div>}
+      {state === 'none' && <div className="item small dim">{t('Nothing found. Add the city or the street number.')}</div>}
+      {state === 'error' && <div className="item small dim">{t('No connection. Try again with internet.')}</div>}
+    </div>
+    <div className="muted small" style={{ marginBottom: 12 }}>{t('Search by OpenStreetMap. Only what you type is sent.')}</div>
+    <Button onClick={close}>{t('Cancel')}</Button>
+  </>
 }
