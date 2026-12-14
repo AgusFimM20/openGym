@@ -12,7 +12,8 @@ import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, byCateg
 import { activeProfile, exAvailable, ALL_EQUIPMENT, newProfile, profileEquipment, ACC_V, kitOf, knownKit } from './lib/equipment.js'
 import { MACHINE_EQ, profileMachines, machinesOf, machineFields, machinesSummary } from './lib/machine-kinds.js'
 import { machinePickerSheet, NotHereButton } from './components/MachinePicker.jsx'
-import { activeGym, gymsOf, gymLabel, copyInventory, gymHasStack, workoutGymLabel } from './lib/gym-inventory.js'
+import { activeGym, gymsOf, gymLabel, copyInventory, gymHasStack, workoutGymLabel, switchGym } from './lib/gym-inventory.js'
+import { gymToOffer } from './lib/gym-routines.js'
 import { autoGymHere } from './lib/gym-auto.js'
 import { withDayApart } from './lib/day-sessions.js'
 import { isoRun } from './lib/bidi.js'
@@ -4084,6 +4085,27 @@ export function DayNoteRow({ iso, note }) {
 // `effectiveRoutineIds(...)` for today's planned session, `[]` / null for explicit freestyle.
 // `opts.lead`: exercises a last session did not get to (lib/leftovers.js, #985), done first.
 export function startFlow(routineIds, opts = {}) {
+  // A routine linked to another gym (lib/gym-routines.js): ask first whether to switch, so the
+  // weights round to the equipment of the place it is done in.
+  if (!opts.gymChecked) {
+    const st = S()
+    const to = gymToOffer(st, routineIds)
+    if (to) {
+      const ids = [].concat(routineIds || [])
+      const r = (st.routines || []).find(x => x.id === ids[0])
+      const go = () => startFlow(routineIds, { ...opts, gymChecked: true })
+      menuSheet({
+        title: t('“{0}” is for {1}', r?.name || '', gymLabel(to)),
+        subtitle: t('You are at {0}. Switch so the weights round to that gym’s equipment?', gymLabel(activeGym(st))),
+        items: [
+          { icon: 'house', label: t('Switch to {0}', gymLabel(to)), onClick: () => { update(s => { switchGym(s, to.id) }); toast(t('Using {0} equipment', gymLabel(to))); go() } },
+          { icon: 'checkCircle', label: t('Stay at {0}', gymLabel(activeGym(st))), onClick: go },
+          { icon: 'xmark', label: t('Cancel'), onClick: () => {} },
+        ],
+      })
+      return
+    }
+  }
   // The daily-form check-in comes first (v1.4.5, lib/daily-form.js): only when switched on
   // (Settings → Workout), never with the Health module off, once a day.
   if (!opts.checked && checkinMode(S(), todayISO())) { dailyCheckinSheet(routineIds, opts); return }

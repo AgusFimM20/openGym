@@ -10,6 +10,7 @@ import { MOBILE } from './mobile.js'
 import { hasCompletedWork } from './workout-model.js'
 import { loadGymConfig, gymPermissions, currentPosition, equipAt } from './gym-reminder.js'
 import { gymsOf, gymLabel, switchGym, reRoundOpenSets } from './gym-inventory.js'
+import { readPlaces, gymAt, browserPosition, locationPermission } from './gym-routines.js'
 
 /**
  * Makes gym `id` active because the phone is there. A running session with a set done already is
@@ -39,7 +40,8 @@ export async function autoGymHere(deps = {}) {
     mobile = MOBILE, store = useStore, load = loadGymConfig, permissions = gymPermissions, locate = currentPosition, toast,
   } = deps
   try {
-    if (!mobile || !gymsOf(store.getState().S).length) return false
+    if (!mobile) return await webGymHere({ store, toast })
+    if (!gymsOf(store.getState().S).length) return false
     const { config } = await load()
     if (!(config?.gyms || []).some(g => g && g.equip)) return false
     const p = await permissions()
@@ -47,6 +49,25 @@ export async function autoGymHere(deps = {}) {
     const pos = await locate()
     const id = pos ? equipAt(config, pos, store.getState().S) : null
     return id ? applyAutoGym(id, { store, ...(toast ? { toast } : {}) }) : false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The web app's side (lib/gym-routines.js): the spots saved on this device. Reads the location only
+ * when the browser already allows it, unless `ask` (a tap on a button) lets it ask. Resolves the
+ * gym id it found, or false.
+ */
+export async function webGymHere({ store = useStore, toast, ask = false, places = readPlaces(), perm = locationPermission, locate = browserPosition } = {}) {
+  try {
+    if (!gymsOf(store.getState().S).length || !Object.keys(places).length) return false
+    if (!ask && (await perm()) !== 'granted') return false
+    const pos = await locate()
+    const id = pos ? gymAt(places, pos, store.getState().S) : null
+    if (!id) return false
+    if (store.getState().S.activeEquipId !== id) applyAutoGym(id, { store, ...(toast ? { toast } : {}) })
+    return id
   } catch {
     return false
   }

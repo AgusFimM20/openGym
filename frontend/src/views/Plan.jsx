@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { routinesForActiveGym } from '../lib/gym-routines.js'
+import { GymFilterBar } from '../components/GymRoutines.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -476,7 +478,9 @@ function Routines({ S, update, nav }) {
   const [openFolders, setOpenFolders] = useState({})
   const toggleFolder = (f, open) => { setFolderOpen(f, open); setOpenFolders(o => ({ ...o, [f.toLowerCase()]: open })) }
   const swipe = workoutControls(S).swipeSets
-  const routines = S.routines
+  // Routines per gym (lib/gym-routines.js): out of Edit, the active gym's only unless All is picked.
+  const [allGyms, setAllGyms] = useState(false)
+  const routines = edit || allGyms ? S.routines : routinesForActiveGym(S)
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
@@ -513,6 +517,7 @@ function Routines({ S, update, nav }) {
         : <span />}
       <Button size="sm" variant="tinted" icon="plus" data-tour="plan-new" onClick={addRoutine}>{t('New routine')}</Button>
     </div>
+    {!edit && <GymFilterBar all={allGyms} setAll={setAllGyms} />}
     {routines.length ? <>
       {edit
         // Edit keeps the folders (#1534): each one under its header, open and not folding while
@@ -565,7 +570,7 @@ function Routines({ S, update, nav }) {
           </div>
         })}
       <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>
-    </> : <>
+    </> : S.routines.length ? <p className="sect-f">{t('No routines for this gym yet. Link them in Settings → Equipment, or pick All.')}</p> : <>
       <EmptyState icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
         <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
       </EmptyState>

@@ -646,5 +646,14 @@ export default function App() {
       autoGymHere()
     })
   }, [])
+  // Web app (lib/gym-routines.js): a gym spot saved on this device makes that gym the active one
+  // when the app opens or comes back there. Only with location allowed already, never asked.
+  useEffect(() => {
+    if (MOBILE) return
+    const check = () => { if (document.visibilityState === 'visible') autoGymHere() }
+    const first = setTimeout(check, 1500)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearTimeout(first); document.removeEventListener('visibilitychange', check) }
+  }, [])
   return <HashRouter><Shell /></HashRouter>
 }
