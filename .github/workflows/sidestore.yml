@@ -1,0 +1,110 @@
+# Fork: the iPhone app for SideStore, signed on the phone with a free Apple ID (docs/SIDESTORE.md).
+# Builds the normal phone app (not the VITE_PERSONAL web build) on a Mac runner, unsigned, with the
+# widgets and the workout's Live Activity, and puts it on the release "iphone" together with a
+# SideStore source, so the phone sees each new build as an update. The media are the repo's 180 px
+# ones, as in every CI build (CLAUDE.md, Exercise media). The watch app, the App Store animation
+# packs and the Garmin SDK are left out: none of them works or may be shared outside the store app.
+name: App de iPhone para SideStore
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/sidestore.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sidestore
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TAG: iphone
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      # cap sync runs pod install, which clones some pods from GitHub: a dropped connection there
+      # is not a broken build, so it gets two more tries (as in ios.yml).
+      - name: Phone build (pod install retried)
+        run: for i in 1 2 3; do npm run build:mobile && break; [ "$i" = 3 ] && exit 1; echo "::warning::build:mobile failed, retry $i"; sleep 30; done
+        working-directory: frontend
+      # The Home Screen and Lock Screen widgets and the Live Activity.
+      - run: ruby ios/ci/add-widgets.rb
+        working-directory: frontend
+      - name: Archive, unsigned
+        working-directory: frontend/ios/App
+        run: |
+          set -o pipefail
+          # Each build gets its own build number, so SideStore sees it as an update.
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive \
+            | tee build/archive.log | grep -E "error:|BUILD|ARCHIVE" || true
+          APP=build/App.xcarchive/Products/Applications/App.app
+          test -d "$APP"
+          test -d "$APP/PlugIns/OpenGymWidgets.appex"
+          mkdir -p build/Payload && cp -R "$APP" build/Payload/
+          cd build && zip -qry openGym.ipa Payload
+          ls -la openGym.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "Payload/App.app/Info.plist" > version.txt
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "Payload/App.app/Info.plist" > bundle.txt
+      - name: SideStore source
+        working-directory: frontend/ios/App/build
+        env:
+          REPO: ${{ github.repository }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs")
+            const base = `https://github.com/${process.env.REPO}`
+            const version = fs.readFileSync("version.txt", "utf8").trim()
+            const bundle = fs.readFileSync("bundle.txt", "utf8").trim()
+            const app = {
+              name: "openGym",
+              bundleIdentifier: bundle,
+              developerName: "openGym (fork personal)",
+              subtitle: "Gimnasio y peso corporal",
+              localizedDescription: "openGym con las mejoras del fork, compilado desde " + base,
+              iconURL: `https://raw.githubusercontent.com/${process.env.REPO}/main/frontend/public/icon-512.png`,
+              tintColor: "#22C55E",
+              versions: [{
+                version,
+                buildVersion: process.env.BUILD,
+                date: new Date().toISOString(),
+                localizedDescription: "Build " + process.env.BUILD + " (" + process.env.GITHUB_SHA.slice(0, 9) + ")",
+                downloadURL: `${base}/releases/download/${process.env.TAG}/openGym.ipa`,
+                size: fs.statSync("openGym.ipa").size,
+                minOSVersion: "15.5"
+              }],
+              appPermissions: { entitlements: [], privacy: {} }
+            }
+            const source = { name: "openGym (fork)", identifier: "io.github." + process.env.REPO.toLowerCase().replace("/", "."), apps: [app], news: [] }
+            fs.writeFileSync("sidestore.json", JSON.stringify(source, null, 2))
+          '
+          cat sidestore.json
+      - name: Publish on the release
+        working-directory: frontend/ios/App/build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="App de iPhone para SideStore. Build ${{ github.run_number }}, commit ${GITHUB_SHA::9}. Guía: docs/SIDESTORE.md"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --title "App de iPhone (SideStore)" --notes "$NOTES"
+          else
+            gh release edit "$TAG" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" openGym.ipa sidestore.json --clobber
