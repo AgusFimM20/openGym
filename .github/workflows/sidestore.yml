@@ -23,21 +23,14 @@ concurrency:
 
 jobs:
   ipa:
-    # An Intel Mac: the arm64 ones (macos-26) were not handed out for hours at a time
-    # ("capacity constraints", 2026-12-15), and this job has no hurry.
-    runs-on: macos-15-intel
+    # macos-26: the app needs the newest Xcode 26, which the Intel image (macos-15-intel, Xcode
+    # 26.3 at most) does not have. Its queue can be long ("capacity constraints"); rerun then.
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       TAG: iphone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The project needs Xcode 26 (docs/MOBILE.md); take the newest one the image has.
-      - name: Xcode 26
-        run: |
-          ls -d /Applications/Xcode_26*.app
-          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          sudo xcode-select -s "$X"
-          xcodebuild -version
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -57,6 +50,7 @@ jobs:
         working-directory: frontend/ios/App
         run: |
           set -o pipefail
+          mkdir -p build
           # Each build gets its own build number, so SideStore sees it as an update.
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
